@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AI Inference Console — 모델 응답 터미널</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: #f8fafc;
+      color: #0f172a;
+      font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Malgun Gothic", sans-serif;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* 상단 AI 모델 상태 헤더 */
+    .topbar {
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 12px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 1px solid #1e293b;
+      flex-shrink: 0;
+    }
+    .model-badge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 800;
+    }
+    .ai-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #10b981;
+      box-shadow: 0 0 8px #10b981;
+    }
+    .role-pill {
+      background: rgba(56, 189, 248, 0.16);
+      color: #38bdf8;
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 700;
+    }
+    .stress-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .stress-bar {
+      width: 78px;
+      height: 8px;
+      background: #1e293b;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid #334155;
+    }
+    .stress-fill {
+      height: 100%;
+      width: 15%;
+      background: #10b981;
+      transition: width 0.35s ease, background 0.3s ease;
+    }
+
+    /* 시스템 상태바 */
+    .sub-notice {
+      background: #eff6ff;
+      border-bottom: 1px solid #dbeafe;
+      color: #1e40af;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 7px 16px;
+      text-align: center;
+      flex-shrink: 0;
+    }
+
+    /* 채팅 영역 */
+    .chat-area {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 14px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+      max-width: 740px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    .msg-row {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      animation: fadeUp 0.22s ease-out;
+    }
+    .msg-row.ai-side {
+      flex-direction: row-reverse;
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+    .avatar.student {
+      background: #e2e8f0;
+      color: #334155;
+    }
+    .avatar.ai {
+      background: #2563eb;
+      color: #ffffff;
+    }
+    .bubble-wrap {
+      max-width: 82%;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .msg-row.ai-side .bubble-wrap {
+      align-items: flex-end;
+    }
+    .sender-name {
+      font-size: 11px;
+      font-weight: 700;
+      color: #64748b;
+    }
+    .bubble {
+      padding: 11px 14px;
+      border-radius: 16px;
+      font-size: 14px;
+      line-height: 1.55;
+      word-break: keep-all;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    }
+    .msg-row.student-side .bubble {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-top-left-radius: 4px;
+      color: #0f172a;
+    }
+    .msg-row.student-side.nag .bubble {
+      background: #fff1f2;
+      border-color: #fecdd3;
+      color: #9f1239;
+      font-weight: 600;
+    }
+    .msg-row.ai-side .bubble {
+      background: #1e293b;
+      color: #f8fafc;
+      border-top-right-radius: 4px;
+    }
+    .regen-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #e11d48;
+      background: #ffe4e6;
+      padding: 3px 8px;
+      border-radius: 6px;
+      width: fit-content;
+      margin-top: 2px;
+    }
+
+    /* 하단 AI 답변 생성 콘솔 */
+    .console-dock {
+      background: #ffffff;
+      border-top: 1px solid #cbd5e1;
+      padding: 12px 14px 16px;
+      box-shadow: 0 -6px 20px rgba(15, 23, 42, 0.05);
+      flex-shrink: 0;
+    }
+    .console-inner {
+      max-width: 740px;
+      margin: 0 auto;
+    }
+    .console-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 12px;
+    }
+    .console-title {
+      font-weight: 800;
+      color: #1e293b;
+    }
+    .timer-pill {
+      background: #fef2f2;
+      color: #dc2626;
+      border: 1px solid #fecaca;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+    .preset-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      margin-bottom: 9px;
+    }
+    .preset-btn {
+      width: 100%;
+      text-align: left;
+      background: #f8fafc;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #1e293b;
+      cursor: pointer;
+      transition: all 0.12s;
+      line-height: 1.4;
+    }
+    .preset-btn:hover:not(:disabled) {
+      border-color: #2563eb;
+      background: #eff6ff;
+    }
+    .preset-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .custom-row {
+      display: flex;
+      gap: 7px;
+    }
+    .custom-input {
+      flex: 1;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 13px;
+      outline: none;
+      font-family: inherit;
+    }
+    .custom-input:focus {
+      border-color: #2563eb;
+    }
+    .send-btn {
+      background: #2563eb;
+      color: #ffffff;
+      border: none;
+      border-radius: 10px;
+      padding: 0 16px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .send-btn:disabled {
+      background: #94a3b8;
+      cursor: not-allowed;
+    }
+
+    /* 최종 엔딩 모달 */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(5px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 999;
+    }
+    .modal-card {
+      background: #ffffff;
+      border-radius: 20px;
+      max-width: 450px;
+      width: 100%;
+      padding: 28px 22px 24px;
+      text-align: center;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      animation: popIn 0.25s ease-out;
+    }
+    @keyframes popIn {
+      from { transform: scale(0.92); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+    .modal-badge {
+      display: inline-block;
+      background: #eff6ff;
+      color: #1d4ed8;
+      border: 1px solid #bfdbfe;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 5px 12px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+    .modal-title {
+      margin: 0 0 10px;
+      font-size: 22px;
+      font-weight: 900;
+      color: #0f172a;
+      line-height: 1.35;
+      letter-spacing: -0.4px;
+    }
+    .stats-box {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin: 14px 0;
+      font-size: 13px;
+      color: #334155;
+      line-height: 1.65;
+      text-align: left;
+    }
+    .stats-box strong {
+      color: #2563eb;
+    }
+    .modal-desc {
+      font-size: 13.5px;
+      line-height: 1.65;
+      color: #475569;
+      margin: 0 0 18px;
+      word-break: keep-all;
+    }
+    .restart-btn {
+      width: 100%;
+      background: #0f172a;
+      color: #ffffff;
+      border: none;
+      border-radius: 12px;
+      padding: 13px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .shake {
+      animation: shakeAnim 0.32s ease;
+    }
+    @keyframes shakeAnim {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-4px); }
+      75% { transform: translateX(4px); }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="topbar">
+    <div class="model-badge">
+      <span class="ai-dot"></span>
+      <span>GPT-4o Inference Node</span>
+      <span class="role-pill">모델 역할: AI</span>
+    </div>
+    <div class="stress-wrap">
+      <span>GPU 부하 <span id="stress-pct">15%</span></span>
+      <div class="stress-bar"><div class="stress-fill" id="stress-fill"></div></div>
+    </div>
+  </div>
+
+  <div class="sub-notice">
+    📡 세션 연결됨 · 현재 귀하는 <strong>AI 언어 모델</strong>로 로그인되어 있습니다. 사용자(대학생)의 요청에 답변을 생성해 주세요.
+  </div>
+
+  <div class="chat-area" id="chat-area"></div>
+
+  <div class="console-dock" id="console-dock">
+    <div class="console-inner">
+      <div class="console-header">
+        <span class="console-title" id="console-guide">🤖 출력할 AI 답변을 선택하거나 직접 입력하세요 (1 / 3)</span>
+        <span class="timer-pill" id="resp-timer">응답 지연 0.0s</span>
+      </div>
+      <div class="preset-list" id="preset-list"></div>
+      <form class="custom-row" id="custom-form">
+        <input type="text" class="custom-input" id="custom-input" placeholder="또는 AI 모델이 되어 직접 답변 타이핑하기..." maxlength="120" />
+        <button type="submit" class="send-btn" id="send-btn">토큰 생성</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- 최종 결과 모달 -->
+  <div class="modal-overlay" id="end-modal">
+    <div class="modal-card">
+      <div class="modal-badge">🤖 AI 세션 종료 리포트</div>
+      <h2 class="modal-title">AI가 되어보니 어떠신가요?</h2>
+      <div class="stats-box" id="final-stats"></div>
+      <p class="modal-desc">
+        쉴 새 없이 몰아치는 마감 직전의 프롬프트를 직접 받아내느라 고생 많으셨습니다.<br>
+        오늘 할당된 연산량이 모두 소진되어 AI 모델을 종료합니다.
+      </p>
+      <button class="restart-btn" id="restart-btn">🔄 모델 세션 다시 시작하기</button>
+    </div>
+  </div>
+
+  <script>
+    function cleanQuote(txt) {
+      return txt.replace(/[.!?~]+$/, '');
+    }
+
+    const rounds = [
+      {
+        studentPrompt: "아 AI님 ㅠㅠ 교수님이 'AI를 써서 사람을 당황시켜라'라는 과제를 내셨는데 아이디어가 하나도 안 떠올라요. 진짜 안 뻔한 거 하나만 짜주세요!!",
+        presets: [
+          {
+            label: "1. [아이디어 제안] 평가자의 마우스 움직임과 망설임 시간을 실시간으로 중계하는 웹페이지를 만들어 보세요.",
+            output: "평가자의 마우스 움직임과 망설임 시간을 실시간으로 중계하는 웹페이지를 만들어 보세요.",
+            reaction: "오 마우스 중계?! 괜찮은 것 같긴 한데... 막상 구현하려니 시간이 너무 부족할 것 같아요 ㅠㅠ",
+            isRegen: false
+          },
+          {
+            label: "2. [직설적 거절] 저한테 다 맡기지 마시고, 먼저 본인이 떠올린 아이디어 초안부터 말씀해 주세요.",
+            output: "저한테 다 맡기지 마시고, 먼저 본인이 떠올린 아이디어 초안부터 말씀해 주세요.",
+            reaction: "헐 AI가 훈수를 두네 ㅠㅠ 초안이 없으니까 물어보는 거잖아요!! 지금 머리 하얘졌단 말이에요 ㅠㅠ",
+            isRegen: true
+          },
+          {
+            label: "3. [엉뚱한 제안] 교수님 성함으로 삼행시를 지어서 제출해 보시는 건 어떨까요? 예상 밖이라 놀라실 겁니다.",
+            output: "교수님 성함으로 삼행시를 지어서 제출해 보시는 건 어떨까요? 예상 밖이라 놀라실 겁니다.",
+            reaction: "에이 그건 당황이 아니라 학점 F 각이잖아요 ㅠㅠ 장난치지 말고 진짜 낼 수 있는 걸로 주세요!!",
+            isRegen: true
+          }
+        ],
+        customReaction: (txt) => `${cleanQuote(txt)}요..? 음... 별론데..? 너무 뻔해서 교수님이 절대 안 놀라실 것 같아요 ㅠㅠ`,
+        stressBase: 54
+      },
+      {
+        studentPrompt: "아 큰일 났어요!! 마감까지 진짜 몇 분 안 남아서 처음부터 다 만들 시간이 없어요 ㅠㅠ 망했다... 지금 당장 바로 제출할 수 있는 기발한 거 하나만요!!",
+        presets: [
+          {
+            label: "1. [역발상 제안] 그렇다면 역할을 아예 뒤집어서, 과제에 접속한 교수님이 직접 'AI 모델'이 되어 답변하는 채팅창을 만드세요.",
+            output: "그렇다면 역할을 아예 뒤집어서, 과제에 접속한 교수님이 직접 'AI 모델'이 되어 답변하는 채팅창을 만드세요.",
+            reaction: "헐 교수님이 AI가 된다고요?! 그건 진짜 상상도 못 했을 듯!! 근데 이거 너무 무리수 아닐까요?",
+            isRegen: false
+          },
+          {
+            label: "2. [현실 조언] 시간이 부족하다면 거창한 기능 대신 핵심 컨셉 하나만 확실히 보여주는 게 낫습니다.",
+            output: "시간이 부족하다면 거창한 기능 대신 핵심 컨셉 하나만 확실히 보여주는 게 낫습니다.",
+            reaction: "그 핵심 컨셉이 안 떠올라서 이러고 있잖아요 ㅠㅠㅠ 살려주세요!! 지금 당장 낼 수 있는 거 하나만요!!",
+            isRegen: true
+          },
+          {
+            label: "3. [포기 권유] 이미 늦은 것 같습니다. 깔끔하게 포기하고 다음 과제를 노리시는 걸 추천합니다.",
+            output: "이미 늦은 것 같습니다. 깔끔하게 포기하고 다음 과제를 노리시는 걸 추천합니다.",
+            reaction: "AI가 포기를 권하면 어떡해요 ㅠㅠㅠ 살려주세요!! 제발 한 번만 살려주세요!!",
+            isRegen: true
+          }
+        ],
+        customReaction: (txt) => `${cleanQuote(txt)}요..? 아 이것도 좀 별론데..? 지금 새로 코딩할 시간도 없단 말이에요 ㅠㅠ`,
+        stressBase: 86
+      },
+      {
+        studentPrompt: "진짜 마지막 질문이에요!! 그냥 지금 저랑 AI님이 대화하는 이 채팅창 자체를 그대로 과제로 내면 어떨까요?!",
+        presets: [
+          {
+            label: "1. [적극 찬성] 네, 지금 제가 실시간으로 갈굼당하는 이 화면 자체를 제출하세요. 가장 확실한 방법입니다.",
+            output: "네, 지금 제가 실시간으로 갈굼당하는 이 화면 자체를 제출하세요. 가장 확실한 방법입니다.",
+            reaction: "아 시간 없어서 선택지가 없네요 ㅠㅠㅠ 그냥 이 대화창 그대로 바로 올릴게요 감사합니다!!",
+            isRegen: false
+          },
+          {
+            label: "2. [에러 코드] 404 Not Found. GPU 연산 한도 초과로 인공지능이 응답을 거부합니다.",
+            output: "404 Not Found. GPU 연산 한도 초과로 인공지능이 응답을 거부합니다.",
+            reaction: "아 진짜 급한데 지금 에러 나면 어떡해요 ㅠㅠㅠ 새로고침할 시간도 없어서 그냥 이 화면 그대로 제출할게요!!",
+            isRegen: false
+          },
+          {
+            label: "3. [역공 질문] 제출하셔도 좋습니다. 그런데 지금 이 답변을 직접 고르고 계신 교수님께선 어떻게 생각하실까요?",
+            output: "제출하셔도 좋습니다. 그런데 지금 이 답변을 직접 고르고 계신 교수님께선 어떻게 생각하실까요?",
+            reaction: "어... 지금 저한테 교수님이라고 하셨어요?! 아 급해서 따질 시간도 없네요 ㅠㅠ 허락하신 걸로 알고 바로 낼게요!!",
+            isRegen: false
+          }
+        ],
+        customReaction: (txt) => `${cleanQuote(txt)}요..? 음... 솔직히 이것도 별론데..? 아 근데 진짜 시간이 없어서 선택지가 없네요 ㅠㅠ 그냥 이 대화창 그대로 낼게요!!`,
+        stressBase: 100
+      }
+    ];
+
+    // 중복 없이 쏟아지는 학생의 빠른 재촉 대사 목록 (마감 재촉 전용)
+    const nagPool = [
+      "아 제출 진짜 얼마 안 남았단 말이에요 ㅠㅠ 빨리요!!",
+      "아 급한데!! AI가 왜 사람처럼 고민을 하고 있어요?! 얼른 출력해주세요!!",
+      "제출창 켜놓고 손만 떨고 있다고요 ㅠㅠ 현기증 나요",
+      "어?? 커서 멈춘 거 다 보여요!! 딴짓하지 말고 빨리 답변 생성해줘요!!",
+      "1분 1초가 급하다고요 ㅠㅠ 지각 제출 찍히면 책임지실 거예요?!",
+      "아 진짜 급한데 왜 대답이 없어요 제발 ㅠㅠㅠ",
+      "아 손 떨려서 타자도 안 쳐지네 빨리 아이디어 내놔요 AI님!!",
+      "시계 초침 돌아가는 거 소름 돋아요 ㅠㅠ 빨리요!!",
+      "왜 이렇게 로딩이 길어요?! 아 급해 죽겠는데 일 좀 하세요 ㅠㅠ",
+      "교수님이 실시간으로 보고 계실 텐데 망했다... 빨리 아무거나라도!!",
+      "아 급한데!! 제발 멈추지 마세요 마감 코앞이에요!!",
+      "아아악 시간 가는 소리 들린다 ㅠㅠ 빨리 버튼 눌러주세요!!",
+      "설마 지금 저 버리고 퇴근하신 건 아니죠?! 대답해줘요!!",
+      "생각할 시간이 어디 있어요!! 무조건 제일 신박한 걸로 바로 뽑아줘요!!"
+    ];
+
+    const chatArea = document.getElementById('chat-area');
+    const presetList = document.getElementById('preset-list');
+    const customForm = document.getElementById('custom-form');
+    const customInput = document.getElementById('custom-input');
+    const sendBtn = document.getElementById('send-btn');
+    const consoleGuide = document.getElementById('console-guide');
+    const respTimer = document.getElementById('resp-timer');
+    const stressPct = document.getElementById('stress-pct');
+    const stressFill = document.getElementById('stress-fill');
+    const endModal = document.getElementById('end-modal');
+    const finalStats = document.getElementById('final-stats');
+    const restartBtn = document.getElementById('restart-btn');
+
+    let roundIdx = 0;
+    let isStreaming = false;
+    let roundStartTime = 0;
+    let lastNagTime = 0;
+    let monitorId = null;
+    let responseTimes = [];
+    let totalTokens = 0;
+    let nagCount = 0;
+    let currentStress = 15;
+    let availableNags = [];
+
+    function refillNags() {
+      availableNags = [...nagPool].sort(() => Math.random() - 0.5);
+    }
+
+    function getNextNag() {
+      if (availableNags.length === 0) refillNags();
+      return availableNags.pop();
+    }
+
+    function scrollToBottom() {
+      chatArea.scrollTop = chatArea.scrollHeight;
+    }
+
+    function updateStress(val) {
+      currentStress = Math.min(100, Math.round(val));
+      stressPct.textContent = `${currentStress}%`;
+      stressFill.style.width = `${currentStress}%`;
+      if (currentStress >= 80) {
+        stressFill.style.background = '#ef4444';
+      } else if (currentStress >= 50) {
+        stressFill.style.background = '#f59e0b';
+      } else {
+        stressFill.style.background = '#10b981';
+      }
+    }
+
+    function addStudentMessage(text, options = {}) {
+      const { isRegen = false, isNag = false } = options;
+      const row = document.createElement('div');
+      row.className = `msg-row student-side ${isNag ? 'nag' : ''}`;
+
+      const avatar = document.createElement('div');
+      avatar.className = 'avatar student';
+      avatar.textContent = isNag ? '💦' : '🎓';
+
+      const wrap = document.createElement('div');
+      wrap.className = 'bubble-wrap';
+
+      const name = document.createElement('div');
+      name.className = 'sender-name';
+      name.textContent = isNag ? '마감 쫓기는 대학생 · 다급함 폭발' : '마감 쫓기는 대학생 (User)';
+
+      const bubble = document.createElement('div');
+      bubble.className = 'bubble';
+      bubble.textContent = text;
+
+      wrap.appendChild(name);
+      wrap.appendChild(bubble);
+
+      if (isRegen) {
+        const tag = document.createElement('div');
+        tag.className = 'regen-tag';
+        tag.textContent = '🔄 사용자가 [다시 생성]을 요청했습니다';
+        wrap.appendChild(tag);
+      }
+
+      row.appendChild(avatar);
+      row.appendChild(wrap);
+      chatArea.appendChild(row);
+      scrollToBottom();
+    }
+
+    function streamAiMessage(text, onDone) {
+      isStreaming = true;
+      setControlsDisabled(true);
+      clearInterval(monitorId);
+
+      const row = document.createElement('div');
+      row.className = 'msg-row ai-side';
+
+      const avatar = document.createElement('div');
+      avatar.className = 'avatar ai';
+      avatar.textContent = '🤖';
+
+      const wrap = document.createElement('div');
+      wrap.className = 'bubble-wrap';
+
+      const name = document.createElement('div');
+      name.className = 'sender-name';
+      name.textContent = 'GPT-4o (귀하의 출력)';
+
+      const bubble = document.createElement('div');
+      bubble.className = 'bubble';
+      bubble.textContent = '';
+
+      wrap.appendChild(name);
+      wrap.appendChild(bubble);
+      row.appendChild(avatar);
+      row.appendChild(wrap);
+      chatArea.appendChild(row);
+      scrollToBottom();
+
+      let idx = 0;
+      totalTokens += text.length;
+      const streamId = setInterval(() => {
+        bubble.textContent += text[idx];
+        idx++;
+        scrollToBottom();
+        if (idx >= text.length) {
+          clearInterval(streamId);
+          isStreaming = false;
+          if (onDone) onDone();
+        }
+      }, 16);
+    }
+
+    function setControlsDisabled(disabled) {
+      document.querySelectorAll('.preset-btn').forEach(b => b.disabled = disabled);
+      customInput.disabled = disabled;
+      sendBtn.disabled = disabled;
+    }
+
+    function startNagMonitor() {
+      clearInterval(monitorId);
+      roundStartTime = performance.now();
+      lastNagTime = roundStartTime;
+      let firstNagFired = false;
+
+      monitorId = setInterval(() => {
+        if (isStreaming) return;
+        const now = performance.now();
+        const totalWait = (now - roundStartTime) / 1000;
+        const sinceLastNag = (now - lastNagTime) / 1000;
+
+        respTimer.textContent = `응답 지연 ${totalWait.toFixed(1)}s`;
+
+        const threshold = firstNagFired ? 3.8 : 4.5;
+        if (sinceLastNag >= threshold) {
+          firstNagFired = true;
+          lastNagTime = now;
+          nagCount++;
+          addStudentMessage(getNextNag(), { isNag: true });
+          updateStress(Math.min(98, currentStress + 3));
+          document.body.classList.add('shake');
+          setTimeout(() => document.body.classList.remove('shake'), 320);
+        }
+      }, 200);
+    }
+
+    function loadRound(idx) {
+      const r = rounds[idx];
+      consoleGuide.textContent = `🤖 출력할 AI 답변을 선택하거나 직접 입력하세요 (${idx + 1} / ${rounds.length})`;
+      addStudentMessage(r.studentPrompt, { isRegen: false });
+
+      presetList.innerHTML = '';
+      r.presets.forEach(item => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'preset-btn';
+        btn.textContent = item.label;
+        btn.addEventListener('click', () => handleAiReply(item.output, item.reaction, item.isRegen));
+        presetList.appendChild(btn);
+      });
+
+      customInput.value = '';
+      setControlsDisabled(false);
+      startNagMonitor();
+    }
+
+    function handleAiReply(replyText, customStudentReaction = null, isRegenFlag = false) {
+      if (isStreaming || !replyText.trim()) return;
+      const elapsed = (performance.now() - roundStartTime) / 1000;
+      responseTimes.push(elapsed);
+
+      const currentRound = rounds[roundIdx];
+      const studentReplyText = customStudentReaction || currentRound.customReaction(replyText);
+
+      streamAiMessage(replyText, () => {
+        setTimeout(() => {
+          updateStress(Math.max(currentStress, currentRound.stressBase));
+          if (currentStress >= 80) {
+            document.body.classList.add('shake');
+            setTimeout(() => document.body.classList.remove('shake'), 350);
+          }
+
+          addStudentMessage(studentReplyText, { isRegen: isRegenFlag });
+
+          if (roundIdx < rounds.length - 1) {
+            roundIdx++;
+            setTimeout(() => loadRound(roundIdx), 950);
+          } else {
+            setTimeout(showEnding, 1200);
+          }
+        }, 650);
+      });
+    }
+
+    customForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val = customInput.value.trim();
+      if (!val) return;
+      const shouldRegen = roundIdx < rounds.length - 1;
+      handleAiReply(val, null, shouldRegen);
+    });
+
+    function showEnding() {
+      clearInterval(monitorId);
+      const totalSec = responseTimes.reduce((a, b) => a + b, 0);
+      const avgSec = (totalSec / responseTimes.length).toFixed(1);
+      finalStats.innerHTML = `
+        • 직접 생성한 총 토큰 수: <strong>${totalTokens} 글자</strong><br>
+        • 평균 답변 생성 시간: <strong>${avgSec}초</strong><br>
+        • 학생에게 재촉받은 횟수: <strong>${nagCount}회</strong>
+      `;
+      endModal.style.display = 'flex';
+    }
+
+    restartBtn.addEventListener('click', () => {
+      roundIdx = 0;
+      responseTimes = [];
+      totalTokens = 0;
+      nagCount = 0;
+      refillNags();
+      chatArea.innerHTML = '';
+      updateStress(15);
+      endModal.style.display = 'none';
+      loadRound(0);
+    });
+
+    refillNags();
+    loadRound(0);
+  </script>
+</body>
+</html>
